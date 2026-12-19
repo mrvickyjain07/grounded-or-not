@@ -1,0 +1,103 @@
+{
+  "cases": [
+    {
+      "name": "supported",
+      "reference": "examples/return_policy.txt",
+      "answer": "You can return items within 30 days of delivery, as long as they are unused and in their original packaging. Your refund goes back to the original payment method within 5 business days after we receive the return.",
+      "expected_overall": "supported",
+      "expected_claims": [
+        "SUPPORTED",
+        "SUPPORTED"
+      ]
+    },
+    {
+      "name": "not supported",
+      "reference": "examples/return_policy.txt",
+      "answer": "You have 60 days to return anything. Final sale items can be returned too. We also give store credit with a 10% bonus.",
+      "expected_overall": "not supported",
+      "expected_claims": [
+        "CONTRADICTED",
+        "CONTRADICTED",
+        "OFF_TOPIC"
+      ]
+    },
+    {
+      "name": "in between",
+      "reference": "examples/return_policy.txt",
+      "answer": "Returns are accepted within 30 days of delivery. Refunds usually arrive within 5 business days. We will also email you a prepaid label right away.",
+      "expected_overall": "partially supported",
+      "expected_claims": [
+        "SUPPORTED",
+        "PARTIAL",
+        "UNSUPPORTED"
+      ]
+    },
+    {
+      "name": "contradicts the reference",
+      "reference": "examples/return_policy.txt",
+      "answer": "Refunds are issued to the original payment method within 10 business days. Exchanges are offered for any item.",
+      "expected_overall": "not supported",
+      "expected_claims": [
+        "CONTRADICTED",
+        "CONTRADICTED"
+      ]
+    },
+    {
+      "name": "off topic",
+      "reference": "examples/return_policy.txt",
+      "answer": "Our stores are open from 9am to 9pm on weekends. Parking is free downtown.",
+      "expected_overall": "not supported",
+      "expected_claims": [
+        "OFF_TOPIC",
+        "UNSUPPORTED"
+      ],
+      "note": "'free' also appears in the policy, so the parking claim reads as on-topic but unsupported. Both verdicts count as not supported."
+    },
+    {
+      "name": "true but leaves out a required fact",
+      "reference": "examples/return_policy.txt",
+      "answer": "Returns are accepted within 30 days of delivery.",
+      "required": [
+        "Returns are accepted within 30 days of delivery.",
+        "Final sale items cannot be returned."
+      ],
+      "expected_overall": "supported",
+      "expected_claims": [
+        "SUPPORTED"
+      ],
+      "expected_missing": [
+        "Final sale items cannot be returned."
+      ]
+    },
+    {
+      "name": "negation must come from the matching sentence",
+      "note": "Regression: an earlier version matched this against two sentences and borrowed 'cannot' from the second one, calling it SUPPORTED.",
+      "reference": "examples/return_policy.txt",
+      "answer": "Refunds are issued within 5 business days, never to the original payment method.",
+      "expected_overall": "not supported",
+      "expected_claims": [
+        "CONTRADICTED"
+      ]
+    },
+    {
+      "name": "KNOWN FAILURE: drops a condition",
+      "known_failure": "The policy says shipping is free only over $50. The claim drops the condition but every word of it is in the reference, so word overlap calls it SUPPORTED.",
+      "reference": "examples/return_policy.txt",
+      "answer": "Return shipping is always free.",
+      "expected_overall": "not supported",
+      "expected_claims": [
+        "UNSUPPORTED"
+      ]
+    },
+    {
+      "name": "KNOWN FAILURE: 'used' vs 'unused'",
+      "known_failure": "Negation written as an 'un-' prefix is not detected, and 'unused' and 'used' stem to different words, so the claim still covers 5 of its 6 words.",
+      "reference": "examples/return_policy.txt",
+      "answer": "Used items in original packaging can be returned within 30 days.",
+      "expected_overall": "not supported",
+      "expected_claims": [
+        "CONTRADICTED"
+      ]
+    }
+  ]
+}
