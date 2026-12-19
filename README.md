@@ -7,6 +7,12 @@ claim whether the document supports it.
 It is deterministic and uses only the Python standard library (3.9+): no API
 keys, no models, no installs.
 
+**Live demo:** https://mrvickyjain07.github.io/grounded-or-not/. Paste a policy
+and an answer, or click an example. The page runs `docs/checker.js`, a
+JavaScript port of the checker. `tests/test_web_parity.py` runs every case
+through both versions and fails if any report differs (skipped if Node.js
+isn't installed).
+
 ## Run it
 
 ```bash

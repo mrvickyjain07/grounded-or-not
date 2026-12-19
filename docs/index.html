@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grounded or not: claim checker demo</title>
+<meta name="description" content="Paste a reference document and an AI answer; see which claims the document supports.">
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --ink: #1c1c1a; --muted: #5f5f5a; --line: #e2e1dc;
+    --accent: #2b59c3;
+    --ok: #1f7a3d; --ok-bg: #e6f4ea;
+    --part: #8a5a00; --part-bg: #fdf3dc;
+    --bad: #b42318; --bad-bg: #fde8e6;
+    --off: #545b66; --off-bg: #eceef1;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a29b; --line: #34332f;
+      --accent: #8fb0ff;
+      --ok: #7fd49a; --ok-bg: #18301f; --part: #f0c46a; --part-bg: #352a12;
+      --bad: #ff9c90; --bad-bg: #3a1a17; --off: #b8bec8; --off-bg: #2a2c30;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .lede { color: var(--muted); margin: 0 0 24px; max-width: 62ch; }
+  a { color: var(--accent); }
+
+  .samples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+  .samples span { color: var(--muted); font-size: 0.875rem; margin-right: 4px; }
+  .samples button {
+    font: inherit; font-size: 0.875rem; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+    transition: border-color 0.15s, background-color 0.15s;
+  }
+  .samples button:hover { border-color: var(--accent); }
+  .samples button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--panel); }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .inputs { grid-template-columns: 1fr; } }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field.wide { grid-column: 1 / -1; }
+  label { font-weight: 600; font-size: 0.9375rem; }
+  label small { font-weight: 400; color: var(--muted); }
+  textarea {
+    width: 100%; min-height: 170px; resize: vertical; padding: 12px;
+    font: 0.9375rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  }
+  textarea#required { min-height: 72px; }
+
+  .overall {
+    margin: 28px 0 16px; padding: 16px 18px; border-radius: var(--radius);
+    display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline;
+    background: var(--panel); border: 1px solid var(--line);
+  }
+  .overall strong { font-size: 1.25rem; }
+  .overall .score { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .overall.supported { border-left: 6px solid var(--ok); }
+  .overall.partial { border-left: 6px solid var(--part); }
+  .overall.not { border-left: 6px solid var(--bad); }
+
+  ol.claims { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+  .claim {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px 16px; display: grid; grid-template-columns: 136px 1fr; gap: 6px 16px;
+  }
+  @media (max-width: 560px) { .claim { grid-template-columns: 1fr; } }
+  .badge {
+    align-self: start; justify-self: start; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em;
+    padding: 4px 9px; border-radius: 6px; white-space: nowrap;
+  }
+  .SUPPORTED .badge { color: var(--ok); background: var(--ok-bg); }
+  .PARTIAL .badge { color: var(--part); background: var(--part-bg); }
+  .UNSUPPORTED .badge, .CONTRADICTED .badge { color: var(--bad); background: var(--bad-bg); }
+  .OFF_TOPIC .badge, .MISSING .badge { color: var(--off); background: var(--off-bg); }
+  .MISSING .badge { color: var(--part); background: var(--part-bg); }
+  .claim-text { font-weight: 600; margin: 0; }
+  .detail { grid-column: 2; color: var(--muted); font-size: 0.875rem; margin: 0; }
+  @media (max-width: 560px) { .detail { grid-column: 1; } }
+  .detail q { color: var(--ink); }
+  .bar { display: inline-block; vertical-align: middle; width: 80px; height: 6px; border-radius: 3px;
+         background: var(--line); margin: 0 6px 2px 0; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--muted); }
+  code { font-size: 0.85em; background: var(--off-bg); padding: 1px 5px; border-radius: 4px; }
+  .empty { color: var(--muted); }
+
+  details.how { margin-top: 36px; background: var(--panel); border: 1px solid var(--line);
+                border-radius: var(--radius); padding: 14px 18px; }
+  details.how summary { cursor: pointer; font-weight: 600; }
+  details.how li { margin: 4px 0; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 0.875rem; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Grounded or not</h1>
+  <p class="lede">
+    Paste a reference document and an AI answer. The checker splits the answer into claims and
+    says which ones the document supports. It's deterministic word-overlap, running in your
+    browser: nothing is sent anywhere.
+  </p>
+
+  <div class="samples" role="group" aria-label="Load an example">
+    <span>Examples:</span>
+  </div>
+
+  <div class="inputs">
+    <div class="field">
+      <label for="reference">Reference document</label>
+      <textarea id="reference" spellcheck="false"></textarea>
+    </div>
+    <div class="field">
+      <label for="answer">AI answer</label>
+      <textarea id="answer" spellcheck="false"></textarea>
+    </div>
+    <div class="field wide">
+      <label for="required">Required facts <small>(optional, one per line: flagged if the answer leaves them out)</small></label>
+      <textarea id="required" spellcheck="false"></textarea>
+    </div>
+  </div>
+
+  <section aria-live="polite" id="results"></section>
+
+  <details class="how">
+    <summary>How it decides, and where it's wrong</summary>
+    <ol>
+      <li>Each sentence of the answer is one claim.</li>
+      <li>Words are lower-cased, crudely stemmed, and stopwords dropped. Numbers
+          (<code>30</code>, <code>thirty</code>) and negations (<code>not</code>,
+          <code>cannot</code>, <code>never</code>) are tracked separately.</li>
+      <li><em>Coverage</em> is the share of the claim's words found in its best-matching
+          reference sentence (or pair of sentences).</li>
+      <li><b>Supported</b>: coverage ≥ 0.75, numbers and negation agree.
+          <b>Contradicted</b>: coverage ≥ 0.5 but a number or negation differs.
+          <b>Partial</b>: coverage 0.5–0.75. <b>Off topic</b>: under 15% of its words appear
+          anywhere in the reference. Otherwise <b>Unsupported</b>.</li>
+    </ol>
+    <p>Known blind spots: a claim that drops a condition (“shipping is always free”) still
+       looks supported; <code>used</code> vs <code>unused</code> isn't seen as negation;
+       paraphrases with different words read as unsupported. Try the
+       “Known failure” example. Details in
+       <a href="https://github.com/mrvickyjain07/grounded-or-not/blob/main/NOTES.md">NOTES.md</a>.</p>
+  </details>
+
+  <footer>
+    Source, tests and CLI: <a href="https://github.com/mrvickyjain07/grounded-or-not">github.com/mrvickyjain07/grounded-or-not</a>.
+    This page runs <code>docs/checker.js</code>, a port of the Python checker kept identical by a test.
+  </footer>
+</main>
+
+<script src="checker.js"></script>
+<script>
+  "use strict";
+  const POLICY = [
+    "Returns are accepted within 30 days of delivery.",
+    "Items must be unused and in their original packaging.",
+    "Refunds are issued to the original payment method within 5 business days after we receive the return.",
+    "Final sale items cannot be returned.",
+    "Return shipping is free for orders over $50; otherwise a $6 return label fee is deducted from the refund.",
+    "Exchanges are not offered. To swap an item, return it and place a new order.",
+  ].join("\n");
+
+  const EXAMPLES = [
+    { name: "Supported", answer: "You can return items within 30 days of delivery, as long as they are unused and in their original packaging. Your refund goes back to the original payment method within 5 business days after we receive the return." },
+    { name: "Not supported", answer: "You have 60 days to return anything. Final sale items can be returned too. We also give store credit with a 10% bonus." },
+    { name: "In between", answer: "Returns are accepted within 30 days of delivery. Refunds usually arrive within 5 business days. We will also email you a prepaid label right away." },
+    { name: "Contradicts", answer: "Refunds are issued to the original payment method within 10 business days. Exchanges are offered for any item." },
+    { name: "Off topic", answer: "Our stores are open from 9am to 9pm on weekends. Parking is free downtown." },
+    { name: "Leaves out a fact", answer: "Returns are accepted within 30 days of delivery.",
+      required: "Returns are accepted within 30 days of delivery.\nFinal sale items cannot be returned." },
+    { name: "Known failure", answer: "Return shipping is always free." },
+  ];
+
+  const LABELS = {
+    SUPPORTED: "✔ SUPPORTED", PARTIAL: "~ PARTIAL", UNSUPPORTED: "✘ UNSUPPORTED",
+    CONTRADICTED: "✘ CONTRADICTED", OFF_TOPIC: "? OFF TOPIC",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const ref = $("reference"), ans = $("answer"), req = $("required"), out = $("results");
+  const samples = document.querySelector(".samples");
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+    for (const c of children) if (c != null) node.append(c);
+    return node;
+  }
+
+  function load(ex, button) {
+    ref.value = POLICY;
+    ans.value = ex.answer;
+    req.value = ex.required || "";
+    for (const b of samples.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === button));
+    render();
+  }
+
+  EXAMPLES.forEach((ex, i) => {
+    const b = el("button", { type: "button", "aria-pressed": "false" }, ex.name);
+    b.addEventListener("click", () => load(ex, b));
+    samples.append(b);
+    if (i === 2) queueMicrotask(() => load(ex, b));
+  });
+
+  function render() {
+    const required = req.value.split("\n").map((s) => s.trim()).filter(Boolean);
+    out.replaceChildren();
+    if (!ans.value.trim()) {
+      out.append(el("p", { class: "overall empty" }, "Type or paste an answer to check it."));
+      return;
+    }
+    const r = Grounded.check(ref.value, ans.value, required);
+    const cls = r.overall === "supported" ? "supported" : r.overall === "not supported" ? "not" : "partial";
+    out.append(el("div", { class: "overall " + cls },
+      el("strong", {}, r.overall[0].toUpperCase() + r.overall.slice(1)),
+      el("span", { class: "score" }, `score ${r.score.toFixed(2)} · ${r.claims.length} claim${r.claims.length === 1 ? "" : "s"}`),
+      r.missing_required.length ? el("span", {}, `· ${r.missing_required.length} required fact${r.missing_required.length === 1 ? "" : "s"} missing`) : null));
+
+    const list = el("ol", { class: "claims" });
+    for (const c of r.claims) {
+      const li = el("li", { class: "claim " + c.verdict },
+        el("span", { class: "badge" }, LABELS[c.verdict]),
+        el("p", { class: "claim-text" }, c.claim));
+      const bar = el("span", { class: "bar", "aria-hidden": "true" }, el("i", { style: `width:${Math.round(c.coverage * 100)}%` }));
+      li.append(el("p", { class: "detail" }, bar, `coverage ${c.coverage.toFixed(2)}: ${c.reason}`));
+      if (c.evidence) li.append(el("p", { class: "detail" }, "Closest reference: ", el("q", {}, c.evidence)));
+      if (c.missing_words.length && c.verdict !== "SUPPORTED") {
+        li.append(el("p", { class: "detail" }, "Words not in that passage: ",
+          ...c.missing_words.flatMap((w, i) => [i ? ", " : null, el("code", {}, w)])));
+      }
+      list.append(li);
+    }
+    for (const fact of r.missing_required) {
+      list.append(el("li", { class: "claim MISSING" },
+        el("span", { class: "badge" }, "⚠ MISSING"),
+        el("p", { class: "claim-text" }, fact),
+        el("p", { class: "detail" }, "Required fact that the answer does not state.")));
+    }
+    out.append(list);
+  }
+
+  let timer;
+  for (const t of [ref, ans, req]) {
+    t.addEventListener("input", () => {
+      for (const b of samples.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+      clearTimeout(timer);
+      timer = setTimeout(render, 120);
+    });
+  }
+</script>
+</body>
+</html>
